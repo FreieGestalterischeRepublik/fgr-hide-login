@@ -2,7 +2,7 @@
 /**
  * Plugin Name:  FGR Hide Login
  * Description:  Ein Plugin der Freien Gestalterischen Republik. Ändert die WordPress-Login-URL zu einer eigenen, individuellen URL und blockiert den direkten Zugriff auf wp-login.php.
- * Version:      1.3.7
+ * Version:      1.4.0
  * Author:       Freie Gestalterische Republik
  * Author URI:   https://fgr.design
  * License:      GPL-2.0-or-later
@@ -13,7 +13,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'FGR_HIDE_LOGIN_VERSION', '1.3.7' );
+define( 'FGR_HIDE_LOGIN_VERSION', '1.4.0' );
 define( 'FGR_HIDE_LOGIN_BASENAME', plugin_basename( __FILE__ ) );
 
 // Update-Checker: prüft GitHub auf neue Versionen
@@ -344,6 +344,56 @@ class FGR_Hide_Login {
         add_filter( 'wp_redirect',      [ $this, 'filter_wp_redirect' ], 10, 2 );
         add_filter( 'login_url',        [ $this, 'filter_login_url' ], 10, 3 );
         remove_action( 'template_redirect', 'wp_redirect_admin_locations', 1000 );
+
+        // Benutzernamen vor nicht eingeloggten Besuchern verbergen (ab 1.4.0)
+        add_filter( 'rest_endpoints',     [ $this, 'filter_rest_endpoints' ] );
+        add_action( 'template_redirect', [ $this, 'block_author_query' ], 1 );
+    }
+
+    /**
+     * Schalter „Benutzernamen vor Besuchern verbergen“. Standard an: Fehlt die Option
+     * (Bestandsseiten nach dem Update), gilt sie als an. Nur ein gespeichertes '0' schaltet aus.
+     */
+    public static function hide_users_enabled(): bool {
+        return '0' !== (string) get_option( 'fgr_hide_login_hide_users', '1' );
+    }
+
+    /**
+     * Entfernt für nicht eingeloggte Besucher alle REST-Routen unter /wp/v2/users.
+     * stripos statt strpos: WordPress vergleicht REST-Routen ohne Rücksicht auf
+     * Groß-/Kleinschreibung (/wp/v2/Users trifft dieselbe Route). Weil die Route
+     * ganz entfernt wird, ist sie in keiner Schreibweise mehr erreichbar.
+     */
+    public function filter_rest_endpoints( $endpoints ) {
+        if ( ! is_array( $endpoints ) || is_user_logged_in() || ! self::hide_users_enabled() ) {
+            return $endpoints;
+        }
+        foreach ( array_keys( $endpoints ) as $route ) {
+            if ( 0 === stripos( (string) $route, '/wp/v2/users' ) ) {
+                unset( $endpoints[ $route ] );
+            }
+        }
+        return $endpoints;
+    }
+
+    /**
+     * /?author=<id> leitet WordPress per redirect_canonical (template_redirect, Prio 10)
+     * auf /author/<benutzername>/ weiter und verrät so den Namen. Für nicht eingeloggte
+     * Besucher stattdessen die 404-Seite zeigen. Normale Autorenarchive unter
+     * /author/<name>/ setzen den Parameter nicht und bleiben erreichbar.
+     */
+    public function block_author_query(): void {
+        global $wp, $wp_query;
+        if ( is_user_logged_in() || ! self::hide_users_enabled() ) {
+            return;
+        }
+        if ( empty( $wp->query_vars['author'] ) ) {
+            return;
+        }
+        $wp_query->set_404();
+        status_header( 404 );
+        nocache_headers();
+        remove_action( 'template_redirect', 'redirect_canonical' );
     }
 
     private function login_slug(): string {

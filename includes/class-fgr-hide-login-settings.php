@@ -47,6 +47,8 @@ class FGR_Hide_Login_Settings {
 
         update_option( 'fgr_hide_login_slug', $slug );
         update_option( 'fgr_hide_login_redirect', $redirect );
+        // Als '1'/'0' speichern: Ein fehlender Eintrag gilt als an, ausgeschaltet muss also ausdrücklich '0' stehen.
+        update_option( 'fgr_hide_login_hide_users', isset( $_POST['fgr_hide_login_hide_users'] ) ? '1' : '0' );
 
         set_transient( 'fgr_hide_login_notice', 'saved', 30 );
         wp_safe_redirect( admin_url( 'admin.php?page=fgr-hide-login' ) );
@@ -123,6 +125,22 @@ class FGR_Hide_Login_Settings {
                                 Hierhin werden nicht eingeloggte Benutzer weitergeleitet,
                                 wenn sie direkt auf <code>wp-admin</code> oder <code>wp-login.php</code> zugreifen.
                                 <code>404</code> zeigt die 404-Seite des Themes.
+                            </p>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <th scope="row">Benutzernamen</th>
+                        <td>
+                            <label>
+                                <input type="checkbox" name="fgr_hide_login_hide_users" value="1"
+                                    <?php checked( FGR_Hide_Login::hide_users_enabled() ); ?>>
+                                Benutzernamen vor Besuchern verbergen
+                            </label>
+                            <p class="description">
+                                Nicht eingeloggte Besucher können die Benutzernamen nicht mehr über die REST-API
+                                (<code>/wp-json/wp/v2/users</code>) oder über <code>/?author=1</code> auslesen.
+                                Für eingeloggte Benutzer und den Block-Editor ändert sich nichts.
                             </p>
                         </td>
                     </tr>
